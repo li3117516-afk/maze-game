@@ -1,0 +1,1052 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>雾港归灯 · Fogharbor Lantern Maze</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; }
+  body {
+    font-family: "PingFang SC", "Microsoft YaHei", "Noto Sans SC", sans-serif;
+    background: #0a1622 radial-gradient(1200px 700px at 70% -10%, #1d3a52 0%, #0a1622 60%);
+    color: #e8f0f2; overflow: hidden; user-select: none;
+  }
+  #app { display: flex; height: 100vh; }
+  #stage { flex: 1; position: relative; display: flex; align-items: center; justify-content: center; }
+  canvas#board { border-radius: 14px; box-shadow: 0 24px 70px rgba(0,0,0,.55), 0 0 0 1px rgba(160,210,220,.18); background: #10222f; }
+  #side {
+    width: 288px; padding: 20px 18px; display: flex; flex-direction: column; gap: 14px;
+    background: linear-gradient(180deg, rgba(18,40,58,.92), rgba(10,24,38,.96));
+    border-left: 1px solid rgba(160,210,220,.16);
+  }
+  #side h1 { font-size: 26px; letter-spacing: .14em; color: #ffe9b8; font-weight: 700; }
+  #side .sub { font-size: 12px; color: #9db8c4; letter-spacing: .08em; margin-top: 4px; line-height: 1.6; }
+  .card { background: rgba(255,255,255,.045); border: 1px solid rgba(160,210,220,.14); border-radius: 12px; padding: 12px 14px; }
+  .card h2 { font-size: 12px; color: #8fb4c2; letter-spacing: .22em; margin-bottom: 8px; font-weight: 600; }
+  #hud { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 12px; font-size: 14px; }
+  #hud b { color: #ffe9b8; font-variant-numeric: tabular-nums; font-weight: 700; }
+  #hud span { color: #b9cdd6; }
+  canvas#minimap { width: 100%; border-radius: 8px; background: #0b1c29; display: block; }
+  #legend { font-size: 12px; color: #9db8c4; line-height: 1.9; }
+  #legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; }
+  button {
+    flex: 1; padding: 9px 6px; border-radius: 9px; border: 1px solid rgba(255,233,184,.35);
+    background: rgba(255,233,184,.09); color: #ffe9b8; font-size: 13px; cursor: pointer; letter-spacing: .06em;
+  }
+  button:hover { background: rgba(255,233,184,.2); }
+  button:disabled { opacity: .35; cursor: default; }
+  #levels { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  #levels button { padding: 8px 2px; font-size: 12px; }
+  #levels button.on { background: rgba(255,209,102,.32); border-color: #ffd166; color: #fff3d6; }
+  #msg { min-height: 38px; font-size: 13px; line-height: 1.55; color: #cfe3ea; }
+  #keys-line { font-size: 12px; color: #7e9aa8; line-height: 1.8; }
+  #dpad { display: none; grid-template-columns: repeat(3, 52px); gap: 6px; justify-content: center; }
+  #dpad button { height: 46px; font-size: 18px; flex: none; }
+  @media (pointer: coarse) { #dpad { display: grid; } }
+  #overlay {
+    position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+    background: rgba(6,16,26,.45); backdrop-filter: blur(2px); border-radius: 0;
+  }
+  #overlay.hidden { display: none; }
+  #panel {
+    width: min(520px, 92%); text-align: center; padding: 34px 38px; border-radius: 18px;
+    background: linear-gradient(180deg, rgba(20,44,64,.96), rgba(12,28,44,.97));
+    border: 1px solid rgba(255,233,184,.3); box-shadow: 0 30px 80px rgba(0,0,0,.6);
+  }
+  #panel h2 { font-size: 34px; letter-spacing: .18em; color: #ffe9b8; margin-bottom: 6px; }
+  #panel .en { font-size: 12px; letter-spacing: .3em; color: #8fb4c2; margin-bottom: 16px; }
+  #panel p { font-size: 14px; line-height: 1.85; color: #cfe3ea; margin-bottom: 14px; }
+  #panel .grade { font-size: 64px; color: #ffd166; font-weight: 800; line-height: 1.1; text-shadow: 0 0 34px rgba(255,209,102,.55); }
+  #panel .stats { font-size: 15px; color: #e8f0f2; line-height: 2; margin-bottom: 16px; }
+  #panel .stats b { color: #ffe9b8; }
+  #panel button { flex: none; padding: 11px 30px; font-size: 15px; margin: 4px; }
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="stage">
+    <canvas id="board" width="880" height="640"></canvas>
+    <div id="overlay">
+      <div id="panel"></div>
+    </div>
+  </div>
+  <aside id="side">
+    <div>
+      <h1>雾港归灯</h1>
+      <div class="sub">FOGHARBOR LANTERN MAZE<br>提着油灯，穿过雾里的港巷，<br>回到亮着灯的灯塔。</div>
+    </div>
+    <div class="card">
+      <h2>航程</h2>
+      <div id="hud">
+        <span>关卡</span><b id="h-level">—</b>
+        <span>用时</span><b id="h-time">0:00.0</b>
+        <span>步数</span><b id="h-steps">0</b>
+        <span>贝壳星</span><b id="h-stars">0 / 0</b>
+        <span>铜钥匙</span><b id="h-keys">0</b>
+        <span>探索</span><b id="h-explore">0%</b>
+      </div>
+    </div>
+    <div class="card">
+      <h2>港图 · 边走边绘</h2>
+      <canvas id="minimap" width="252" height="168"></canvas>
+      <div id="legend">
+        <i style="background:#ffd166"></i>你&nbsp;&nbsp;<i style="background:#7ee2c8"></i>灯塔出口&nbsp;&nbsp;<i style="background:#f4a261"></i>潮门<br>
+        <i style="background:#ffe9b8"></i>贝壳星&nbsp;&nbsp;<i style="background:#e9c46a"></i>铜钥匙&nbsp;&nbsp;<i style="background:#33566e"></i>已探巷道
+      </div>
+    </div>
+    <div class="card">
+      <h2>选关</h2>
+      <div id="levels"></div>
+    </div>
+    <div id="msg">雾起时，灯塔的光会穿过雾气——朝着光走。</div>
+    <div class="row">
+      <button id="btn-hint">提示 H</button>
+      <button id="btn-restart">重开 R</button>
+      <button id="btn-pause">暂停 P</button>
+      <button id="btn-sound">音效 M</button>
+    </div>
+    <div id="dpad">
+      <span></span><button data-dir="up">↑</button><span></span>
+      <button data-dir="left">←</button><button data-dir="down">↓</button><button data-dir="right">→</button>
+    </div>
+    <div id="keys-line">方向键 / WASD 行走（可按住）· 点击已探巷道自动前往 · H 提示 · P 暂停 · R 重开 · M 静音 · Esc 选关</div>
+  </aside>
+</div>
+<script>
+'use strict';
+/* ============================================================
+   雾港归灯 Fogharbor Lantern Maze
+   An original offline maze game. One file, no libraries,
+   no network: Canvas art and WebAudio sound are made here.
+   ============================================================ */
+
+// ---------- deterministic seeded random ----------
+function mulberry32(seed) {
+  let a = seed >>> 0;
+  return function () {
+    a |= 0; a = (a + 0x6D2B79F5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+function hash2(x, y, s) {
+  let h = (x * 374761393 + y * 668265263 + s * 974634211) | 0;
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+}
+
+// ---------- level table ----------
+const LEVELS = [
+  { name: '渔火巷', en: 'Fisher Lane',   cols: 13, rows: 9,  stars: 2, doors: 0, sight: 3.4, seed: 1103 },
+  { name: '贝壳市集', en: 'Shell Market', cols: 15, rows: 11, stars: 3, doors: 0, sight: 3.2, seed: 2207 },
+  { name: '铜锁码头', en: 'Brasslock Pier', cols: 17, rows: 11, stars: 3, doors: 1, sight: 3.1, seed: 3313 },
+  { name: '雾钟回廊', en: 'Fogbell Walk', cols: 19, rows: 13, stars: 4, doors: 1, sight: 2.8, seed: 4421 },
+  { name: '双潮门', en: 'Twin Tidegates', cols: 21, rows: 13, stars: 4, doors: 2, sight: 2.7, seed: 5531 },
+  { name: '灯塔之巅', en: 'Lighthouse Crown', cols: 23, rows: 15, stars: 5, doors: 2, sight: 2.5, seed: 6641 },
+];
+const DIRS = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
+const DIR_LIST = ['up', 'right', 'down', 'left'];
+const OPPOSITE = { up: 'down', down: 'up', left: 'right', right: 'left' };
+// ---------- maze generation ----------
+// Cells carry four walls. A recursive backtracker carves a perfect maze,
+// then a few extra walls come down so routes can loop and mislead.
+function generateMaze(spec) {
+  const rand = mulberry32(spec.seed);
+  const { cols, rows } = spec;
+  const cells = [];
+  for (let y = 0; y < rows; y++) {
+    for (let x = 0; x < cols; x++) {
+      cells.push({ x, y, walls: { up: true, right: true, down: true, left: true }, seen: false });
+    }
+  }
+  const at = (x, y) => (x < 0 || y < 0 || x >= cols || y >= rows) ? null : cells[y * cols + x];
+  const stack = [at(0, rows - 1)];
+  stack[0].seen = true;
+  while (stack.length) {
+    const cur = stack[stack.length - 1];
+    const options = [];
+    for (const dir of DIR_LIST) {
+      const [dx, dy] = DIRS[dir];
+      const next = at(cur.x + dx, cur.y + dy);
+      if (next && !next.seen) options.push([dir, next]);
+    }
+    if (!options.length) { stack.pop(); continue; }
+    const [dir, next] = options[Math.floor(rand() * options.length)];
+    cur.walls[dir] = false;
+    next.walls[OPPOSITE[dir]] = false;
+    next.seen = true;
+    stack.push(next);
+  }
+  // carve loops: knock down some interior walls that still stand
+  const loops = Math.floor(cols * rows / 14);
+  for (let i = 0; i < loops; i++) {
+    const x = Math.floor(rand() * cols), y = Math.floor(rand() * rows);
+    const dir = DIR_LIST[Math.floor(rand() * 4)];
+    const [dx, dy] = DIRS[dir];
+    const a = at(x, y), b = at(x + dx, y + dy);
+    if (a && b) { a.walls[dir] = false; b.walls[OPPOSITE[dir]] = false; }
+  }
+  return { cols, rows, cells, at };
+}
+
+// Breadth-first distances over open passages. `blocked` is a Set of
+// "x,y" cells treated as impassable (closed tide gates).
+function bfs(maze, sx, sy, blocked) {
+  const dist = new Map(), prev = new Map();
+  const key = (x, y) => x + ',' + y;
+  const queue = [[sx, sy]];
+  dist.set(key(sx, sy), 0);
+  while (queue.length) {
+    const [x, y] = queue.shift();
+    const cell = maze.at(x, y);
+    for (const dir of DIR_LIST) {
+      if (cell.walls[dir]) continue;
+      const [dx, dy] = DIRS[dir];
+      const nx = x + dx, ny = y + dy, k = key(nx, ny);
+      if (dist.has(k) || (blocked && blocked.has(k))) continue;
+      dist.set(k, dist.get(key(x, y)) + 1);
+      prev.set(k, { from: key(x, y), dir });
+      queue.push([nx, ny]);
+    }
+  }
+  return { dist, prev, key };
+}
+function pathDirs(search, sx, sy, tx, ty) {
+  const dirs = [];
+  let k = search.key(tx, ty);
+  if (!search.dist.has(k)) return null;
+  while (k !== search.key(sx, sy)) {
+    const step = search.prev.get(k);
+    if (!step) return null;
+    dirs.unshift(step.dir);
+    k = step.from;
+  }
+  return dirs;
+}
+
+// Place exit at the farthest cell, then keys/doors/stars so every
+// locked gate is truly on the route and its key is reachable first.
+function buildLevel(index) {
+  const spec = LEVELS[index];
+  const maze = generateMaze(spec);
+  const start = { x: 0, y: spec.rows - 1 };
+  const fromStart = bfs(maze, start.x, start.y, null);
+  let exit = start, far = -1;
+  for (const [k, d] of fromStart.dist) {
+    if (d > far) { far = d; const [x, y] = k.split(',').map(Number); exit = { x, y }; }
+  }
+  const rand = mulberry32(spec.seed * 7 + 13);
+  const doors = [], keys = [], stars = [];
+  const taken = new Set([start.x + ',' + start.y, exit.x + ',' + exit.y]);
+  // doors sit on the unique shortest route; each key hides in the
+  // region reachable before its door (earlier doors counted open,
+  // because the player will have opened them by then).
+  const route = pathDirs(fromStart, start.x, start.y, exit.x, exit.y) || [];
+  const routeCells = [{ ...start }];
+  for (const dir of route) {
+    const last = routeCells[routeCells.length - 1];
+    routeCells.push({ x: last.x + DIRS[dir][0], y: last.y + DIRS[dir][1] });
+  }
+  // place every door first, so no key can land behind a later gate
+  for (let i = 0; i < spec.doors; i++) {
+    const atFrac = Math.floor(routeCells.length * (i + 1) / (spec.doors + 1));
+    let spot = null;
+    for (let j = atFrac; j < routeCells.length - 2 && !spot; j++) {
+      const c = routeCells[j];
+      if (!taken.has(c.x + ',' + c.y)) spot = c;
+    }
+    if (!spot) continue;
+    doors.push({ x: spot.x, y: spot.y, open: false, opening: 0 });
+    taken.add(spot.x + ',' + spot.y);
+  }
+  for (let i = 0; i < doors.length; i++) {
+    // key i must be reachable with doors i..end still locked
+    // (earlier doors will already be open when the player needs it)
+    const blocked = new Set(doors.slice(i).map(d => d.x + ',' + d.y));
+    const reach = bfs(maze, start.x, start.y, blocked);
+    // key: a reachable dead-end-ish cell far from the start, off route
+    let best = null, bestScore = -1;
+    for (const [k, d] of reach.dist) {
+      if (taken.has(k) || d < 4) continue;
+      const [x, y] = k.split(',').map(Number);
+      const onRoute = routeCells.some(c => c.x === x && c.y === y);
+      const score = d + rand() * 6 - (onRoute ? 9 : 0);
+      if (score > bestScore) { bestScore = score; best = { x, y }; }
+    }
+    if (best) { keys.push({ ...best, taken: false }); taken.add(best.x + ',' + best.y); }
+  }
+  // stars: scattered far cells, reachable with all doors open
+  const allReach = bfs(maze, start.x, start.y, null);
+  const starPool = [...allReach.dist.entries()]
+    .filter(([k, d]) => !taken.has(k) && d >= 5)
+    .sort(() => rand() - 0.5);
+  for (const [k] of starPool) {
+    if (stars.length >= spec.stars) break;
+    const [x, y] = k.split(',').map(Number);
+    if (stars.some(s => Math.abs(s.x - x) + Math.abs(s.y - y) < 4)) continue;
+    stars.push({ x, y, taken: false });
+    taken.add(k);
+  }
+  return { spec, maze, start, exit, doors, keys, stars, routeLength: route.length };
+}
+
+// ---------- game state ----------
+const board = document.getElementById('board');
+const ctx = board.getContext('2d');
+const mini = document.getElementById('minimap');
+const mctx = mini.getContext('2d');
+const overlay = document.getElementById('overlay');
+const panel = document.getElementById('panel');
+const msgEl = document.getElementById('msg');
+
+const game = {
+  levelIndex: 0, level: null, mode: 'cover', // cover | play | pause | win
+  player: { x: 0, y: 0, px: 0, py: 0, face: 'right', moving: false },
+  explored: new Set(), steps: 0, elapsed: 0, started: false,
+  keysHeld: 0, starsGot: 0, hintsLeft: 3, hintPath: [], hintUntil: 0,
+  walkQueue: [], particles: [], muted: false, speed: 1, time: 0,
+  best: JSON.parse(localStorage.getItem('fogharbor-best') || '{}'),
+};
+function say(text) { msgEl.textContent = text; }
+function cellKey(x, y) { return x + ',' + y; }
+function doorAt(x, y) { return game.level.doors.find(d => d.x === x && d.y === y); }
+function blockedSet() {
+  return new Set(game.level.doors.filter(d => !d.open).map(d => cellKey(d.x, d.y)));
+}
+
+// ---------- synthesized sound ----------
+let audioCtx = null, padNodes = null;
+function ensureAudio() {
+  if (audioCtx) { if (audioCtx.state === 'suspended') audioCtx.resume(); return; }
+  try { audioCtx = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { audioCtx = null; }
+  if (!audioCtx) return;
+  // quiet harbour pad: two detuned triangles through a slow filter
+  const gain = audioCtx.createGain(); gain.gain.value = 0.0;
+  const filter = audioCtx.createBiquadFilter(); filter.type = 'lowpass'; filter.frequency.value = 420;
+  const o1 = audioCtx.createOscillator(); o1.type = 'triangle'; o1.frequency.value = 110;
+  const o2 = audioCtx.createOscillator(); o2.type = 'triangle'; o2.frequency.value = 164.8;
+  const lfo = audioCtx.createOscillator(); lfo.frequency.value = 0.07;
+  const lfoGain = audioCtx.createGain(); lfoGain.gain.value = 130;
+  lfo.connect(lfoGain); lfoGain.connect(filter.frequency);
+  o1.connect(filter); o2.connect(filter); filter.connect(gain); gain.connect(audioCtx.destination);
+  o1.start(); o2.start(); lfo.start();
+  gain.gain.linearRampToValueAtTime(game.muted ? 0 : 0.035, audioCtx.currentTime + 2);
+  padNodes = { gain };
+}
+function tone(freq, dur, type, vol, slideTo) {
+  if (!audioCtx || game.muted) return;
+  const t = audioCtx.currentTime;
+  const osc = audioCtx.createOscillator(), g = audioCtx.createGain();
+  osc.type = type || 'sine'; osc.frequency.setValueAtTime(freq, t);
+  if (slideTo) osc.frequency.exponentialRampToValueAtTime(slideTo, t + dur);
+  g.gain.setValueAtTime(vol || 0.08, t);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  osc.connect(g); g.connect(audioCtx.destination);
+  osc.start(t); osc.stop(t + dur + 0.02);
+}
+const sfx = {
+  step() { tone(180 + Math.random() * 40, 0.07, 'triangle', 0.025); },
+  bump() { tone(90, 0.1, 'square', 0.03, 60); },
+  star() { tone(880, 0.16, 'sine', 0.07); setTimeout(() => tone(1318, 0.22, 'sine', 0.06), 70); },
+  key() { tone(659, 0.14, 'triangle', 0.08); setTimeout(() => tone(988, 0.2, 'triangle', 0.08), 90); },
+  door() { tone(140, 0.5, 'sawtooth', 0.045, 70); tone(392, 0.3, 'triangle', 0.05); },
+  hint() { tone(523, 0.25, 'sine', 0.05, 784); },
+  win() { [523, 659, 784, 1046].forEach((f, i) => setTimeout(() => tone(f, 0.45, 'triangle', 0.08), i * 140)); },
+};
+
+// ---------- flow ----------
+function startLevel(index) {
+  game.levelIndex = index;
+  game.level = buildLevel(index);
+  const s = game.level.start;
+  game.player = { x: s.x, y: s.y, px: s.x, py: s.y, face: 'right', moving: false };
+  game.explored = new Set();
+  game.steps = 0; game.elapsed = 0; game.started = false;
+  game.keysHeld = 0; game.starsGot = 0; game.hintsLeft = 3;
+  game.hintPath = []; game.walkQueue = []; game.particles = [];
+  game.mode = 'play';
+  overlay.classList.add('hidden');
+  revealAround();
+  refreshLevelButtons();
+  say('第 ' + (index + 1) + ' 关 · ' + game.level.spec.name + '：朝着灯塔的光走，贝壳星值得绕路。');
+  updateHud();
+}
+function showCover() {
+  game.mode = 'cover';
+  if (!game.level) { game.level = buildLevel(0); game.player = { x: game.level.start.x, y: game.level.start.y, px: game.level.start.x, py: game.level.start.y, face: 'right', moving: false }; revealAll(); }
+  panel.innerHTML =
+    '<h2>雾港归灯</h2><div class="en">FOGHARBOR LANTERN MAZE</div>' +
+    '<p>雾锁港巷，只有你手里的油灯照得清脚下。<br>' +
+    '边走边绘的港图会记住走过的路；铜钥匙开潮门，<br>' +
+    '贝壳星藏在岔路深处，灯塔的光穿雾指路。</p>' +
+    '<p>六关雾巷，一关比一关深。计时、步数、星数<br>共同决定你的归灯评级。</p>' +
+    '<button id="btn-start">提灯出发</button>';
+  overlay.classList.remove('hidden');
+  document.getElementById('btn-start').addEventListener('click', () => { ensureAudio(); startLevel(game.levelIndex); });
+  refreshLevelButtons();
+}
+function revealAll() {
+  game.explored = new Set();
+  for (let y = 0; y < game.level.spec.rows; y++)
+    for (let x = 0; x < game.level.spec.cols; x++) game.explored.add(cellKey(x, y));
+}
+function revealAround() {
+  const r = Math.ceil(game.level.spec.sight);
+  for (let y = game.player.y - r; y <= game.player.y + r; y++)
+    for (let x = game.player.x - r; x <= game.player.x + r; x++) {
+      if (x < 0 || y < 0 || x >= game.level.spec.cols || y >= game.level.spec.rows) continue;
+      const d = Math.hypot(x - game.player.x, y - game.player.y);
+      if (d <= game.level.spec.sight + 0.4) game.explored.add(cellKey(x, y));
+    }
+}
+function gradeFor() {
+  const par = game.level.routeLength;
+  const starFrac = game.level.stars.length ? game.starsGot / game.level.stars.length : 1;
+  const stepScore = par / Math.max(game.steps, 1);
+  const total = stepScore * 0.65 + starFrac * 0.35;
+  if (total >= 0.92) return 'S';
+  if (total >= 0.78) return 'A';
+  if (total >= 0.6) return 'B';
+  return 'C';
+}
+function winLevel() {
+  game.mode = 'win';
+  sfx.win();
+  burst(game.level.exit.x, game.level.exit.y, '#7ee2c8', 46);
+  const grade = gradeFor();
+  const prev = game.best[game.levelIndex];
+  if (!prev || game.elapsed < prev) {
+    game.best[game.levelIndex] = Math.round(game.elapsed * 10) / 10;
+    localStorage.setItem('fogharbor-best', JSON.stringify(game.best));
+  }
+  const last = game.levelIndex >= LEVELS.length - 1;
+  panel.innerHTML =
+    '<div class="en">灯塔到了 · LIGHTHOUSE REACHED</div>' +
+    '<div class="grade">' + grade + '</div>' +
+    '<div class="stats">' + game.level.spec.name + ' 归灯<br>' +
+    '用时 <b>' + formatTime(game.elapsed) + '</b> · 步数 <b>' + game.steps + '</b><br>' +
+    '贝壳星 <b>' + game.starsGot + ' / ' + game.level.stars.length + '</b>' +
+    (game.best[game.levelIndex] ? ' · 最佳 <b>' + formatTime(game.best[game.levelIndex]) + '</b>' : '') + '</div>' +
+    (last ? '<button id="btn-again">再走一遍雾港</button>' : '<button id="btn-next">下一关 · ' + LEVELS[game.levelIndex + 1].name + '</button>') +
+    '<button id="btn-replay">重玩本关</button>';
+  overlay.classList.remove('hidden');
+  const next = document.getElementById('btn-next');
+  if (next) next.addEventListener('click', () => startLevel(game.levelIndex + 1));
+  const again = document.getElementById('btn-again');
+  if (again) again.addEventListener('click', () => startLevel(0));
+  document.getElementById('btn-replay').addEventListener('click', () => startLevel(game.levelIndex));
+  say('灯亮了。' + (last ? '六关雾巷全部走通，你是雾港的守灯人。' : '下一关的雾更深。'));
+}
+function formatTime(sec) {
+  const m = Math.floor(sec / 60), s = sec - m * 60;
+  return m + ':' + (s < 10 ? '0' : '') + s.toFixed(1);
+}
+
+// ---------- movement ----------
+function tryStep(dir) {
+  if (game.mode !== 'play' || game.player.moving) return false;
+  const cell = game.level.maze.at(game.player.x, game.player.y);
+  game.player.face = dir;
+  if (cell.walls[dir]) { sfx.bump(); return false; }
+  const nx = game.player.x + DIRS[dir][0], ny = game.player.y + DIRS[dir][1];
+  const door = doorAt(nx, ny);
+  if (door && !door.open) {
+    if (game.keysHeld > 0) {
+      game.keysHeld--; door.open = true; door.opening = 0.0001;
+      sfx.door(); burst(nx, ny, '#f4a261', 22);
+      say('铜钥匙转动，潮门在吱呀声里打开了。');
+    } else {
+      sfx.bump();
+      say('潮门锁着——铜钥匙藏在这一侧的岔路里，港图上是金点。');
+      return false;
+    }
+  }
+  game.player.x = nx; game.player.y = ny; game.player.moving = true;
+  game.steps++; game.started = true;
+  sfx.step();
+  revealAround();
+  const star = game.level.stars.find(s => !s.taken && s.x === nx && s.y === ny);
+  if (star) { star.taken = true; game.starsGot++; sfx.star(); burst(nx, ny, '#ffe9b8', 26); say('拾到一枚贝壳星（' + game.starsGot + ' / ' + game.level.stars.length + '）。'); }
+  const key = game.level.keys.find(k => !k.taken && k.x === nx && k.y === ny);
+  if (key) { key.taken = true; game.keysHeld++; sfx.key(); burst(nx, ny, '#e9c46a', 26); say('拿到铜钥匙，去开那道潮门。'); }
+  updateHud();
+  if (nx === game.level.exit.x && ny === game.level.exit.y) {
+    setTimeout(winLevel, 420);
+  }
+  return true;
+}
+function queueWalkTo(tx, ty) {
+  if (game.mode !== 'play') return;
+  const search = bfs(game.level.maze, game.player.x, game.player.y, blockedSet());
+  const dirs = pathDirs(search, game.player.x, game.player.y, tx, ty);
+  if (dirs && dirs.length) { game.walkQueue = dirs.slice(); say('沿着港图走过去……'); }
+}
+function useHint() {
+  if (game.mode !== 'play') return;
+  if (game.hintsLeft <= 0) { say('提示用完了——港图和灯塔的光还在。'); return; }
+  // aim at the next locked door's key, else the exit
+  const locked = game.level.doors.find(d => !d.open);
+  let target = game.level.exit;
+  if (locked && game.keysHeld === 0) {
+    const key = game.level.keys.find(k => !k.taken);
+    if (key) target = key;
+  } else if (locked) target = locked;
+  const blocked = blockedSet();
+  if (locked && game.keysHeld > 0) blocked.delete(cellKey(locked.x, locked.y));
+  const search = bfs(game.level.maze, game.player.x, game.player.y, blocked);
+  const dirs = pathDirs(search, game.player.x, game.player.y, target.x, target.y);
+  if (!dirs || !dirs.length) { say('雾太浓，提示也看不清这条路。'); return; }
+  game.hintsLeft--;
+  game.hintPath = [];
+  let x = game.player.x, y = game.player.y;
+  for (const dir of dirs.slice(0, 9)) { x += DIRS[dir][0]; y += DIRS[dir][1]; game.hintPath.push({ x, y }); }
+  game.hintUntil = game.time + 3.2;
+  sfx.hint();
+  say('灯火在雾里连成一线——跟着走（剩 ' + game.hintsLeft + ' 次提示）。');
+  updateHud();
+}
+function burst(cx, cy, color, n) {
+  for (let i = 0; i < n; i++) {
+    const a = Math.random() * Math.PI * 2, v = 0.6 + Math.random() * 2.2;
+    game.particles.push({ x: cx + 0.5, y: cy + 0.5, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 0.6, life: 0.9 + Math.random() * 0.7, age: 0, color, size: 1.6 + Math.random() * 2.6 });
+  }
+}
+
+// ---------- rendering ----------
+function layout() {
+  const { cols, rows } = game.level.spec;
+  const cell = Math.floor(Math.min(board.width / cols, board.height / rows));
+  return { cell, ox: (board.width - cell * cols) / 2, oy: (board.height - cell * rows) / 2 };
+}
+function drawBackdrop(L) {
+  const g = ctx.createLinearGradient(0, 0, 0, board.height);
+  g.addColorStop(0, '#14304a'); g.addColorStop(0.55, '#0e2438'); g.addColorStop(1, '#0a1a2a');
+  ctx.fillStyle = g; ctx.fillRect(0, 0, board.width, board.height);
+  // moon + harbour sparkle behind the maze
+  const mx = board.width - 92, my = 64;
+  const moon = ctx.createRadialGradient(mx, my, 4, mx, my, 90);
+  moon.addColorStop(0, 'rgba(255,240,200,0.85)'); moon.addColorStop(0.25, 'rgba(255,240,200,0.28)'); moon.addColorStop(1, 'rgba(255,240,200,0)');
+  ctx.fillStyle = moon; ctx.fillRect(mx - 95, my - 95, 190, 190);
+  ctx.fillStyle = '#fdf3d0'; ctx.beginPath(); ctx.arc(mx, my, 21, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = 'rgba(20,48,74,0.35)'; ctx.beginPath(); ctx.arc(mx - 8, my - 5, 17, 0, Math.PI * 2); ctx.fill();
+  for (let i = 0; i < 70; i++) {
+    const sx = hash2(i, 3, 9) * board.width, sy = hash2(i, 7, 4) * board.height * 0.5;
+    ctx.fillStyle = 'rgba(220,238,248,' + (0.25 + 0.5 * Math.abs(Math.sin(game.time * 0.7 + i))) + ')';
+    ctx.fillRect(sx, sy, 1.6, 1.6);
+  }
+  // water sheen along the bottom
+  for (let i = 0; i < 46; i++) {
+    const wx = hash2(i, 11, 2) * board.width;
+    const wy = board.height - 8 - hash2(i, 13, 5) * 26;
+    ctx.strokeStyle = 'rgba(126,226,200,' + (0.08 + 0.1 * Math.sin(game.time * 1.3 + i * 1.7)) + ')';
+    ctx.beginPath(); ctx.moveTo(wx, wy); ctx.lineTo(wx + 14 + hash2(i, 17, 1) * 22, wy); ctx.stroke();
+  }
+  void L;
+}
+function drawCellFloor(x, y, L, lit) {
+  const px = L.ox + x * L.cell, py = L.oy + y * L.cell, c = L.cell;
+  const tone = hash2(x, y, game.level.spec.seed);
+  ctx.fillStyle = lit ? (tone > 0.5 ? '#2b4a5e' : '#27455a') : '#1a3247';
+  ctx.fillRect(px, py, c, c);
+  // stone slabs
+  ctx.strokeStyle = 'rgba(10,24,38,0.5)'; ctx.lineWidth = 1;
+  ctx.strokeRect(px + 0.5, py + 0.5, c - 1, c - 1);
+  if (tone > 0.72) { // puddle catching lamplight
+    ctx.fillStyle = lit ? 'rgba(160,215,230,0.20)' : 'rgba(160,215,230,0.08)';
+    ctx.beginPath();
+    ctx.ellipse(px + c * (0.3 + tone * 0.4), py + c * 0.68, c * 0.2, c * 0.09, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  if (tone < 0.16) { // scattered shells
+    ctx.fillStyle = 'rgba(244,222,196,0.5)';
+    ctx.beginPath(); ctx.arc(px + c * 0.26, py + c * 0.3, 2.1, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(px + c * 0.74, py + c * 0.78, 1.7, 0, Math.PI * 2); ctx.fill();
+  }
+}
+function drawWalls(L) {
+  const { maze, spec } = game.level;
+  ctx.lineCap = 'round';
+  for (let y = 0; y < spec.rows; y++) for (let x = 0; x < spec.cols; x++) {
+    const charted = game.explored.has(cellKey(x, y));
+    const cell = maze.at(x, y);
+    const px = L.ox + x * L.cell, py = L.oy + y * L.cell, c = L.cell;
+    const w = Math.max(5, c * 0.2);
+    for (const dir of DIR_LIST) {
+      if (!cell.walls[dir]) continue;
+      // draw each shared wall once (up/left belong to the neighbour)
+      if ((dir === 'up' && y > 0) || (dir === 'left' && x > 0)) continue;
+      let x1 = px, y1 = py, x2 = px, y2 = py;
+      if (dir === 'up') { x2 = px + c; }
+      if (dir === 'down') { y1 = py + c; x2 = px + c; y2 = py + c; }
+      if (dir === 'left') { y2 = py + c; }
+      if (dir === 'right') { x1 = px + c; x2 = px + c; y2 = py + c; }
+      // warehouse timber wall: dark beam with a lit top edge + posts;
+      // uncharted walls are only a ghost of timber in the fog
+      ctx.strokeStyle = charted ? '#3d2c20' : 'rgba(52,42,34,0.55)'; ctx.lineWidth = w;
+      ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+      ctx.strokeStyle = charted ? '#6b4c30' : 'rgba(96,72,50,0.4)'; ctx.lineWidth = Math.max(2, w * 0.42);
+      ctx.beginPath(); ctx.moveTo(x1, y1 - w * 0.16); ctx.lineTo(x2, y2 - w * 0.16); ctx.stroke();
+      ctx.fillStyle = charted ? '#54391f' : 'rgba(70,52,36,0.5)';
+      ctx.beginPath(); ctx.arc(x1, y1, w * 0.52, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(x2, y2, w * 0.52, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = 'rgba(255,220,160,0.35)';
+      ctx.beginPath(); ctx.arc(x1 - 1, y1 - 2, w * 0.18, 0, Math.PI * 2); ctx.fill();
+    }
+  }
+}
+function drawStar(cx, cy, r, rot) {
+  ctx.beginPath();
+  for (let i = 0; i < 10; i++) {
+    const rad = i % 2 === 0 ? r : r * 0.46;
+    const a = rot + i * Math.PI / 5 - Math.PI / 2;
+    const x = cx + Math.cos(a) * rad, y = cy + Math.sin(a) * rad;
+    if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+  }
+  ctx.closePath();
+}
+function drawItems(L) {
+  const c = L.cell;
+  const centre = (x, y) => [L.ox + (x + 0.5) * c, L.oy + (y + 0.5) * c];
+  for (const s of game.level.stars) {
+    if (s.taken || !game.explored.has(cellKey(s.x, s.y))) continue;
+    const [cx, cy] = centre(s.x, s.y);
+    const bob = Math.sin(game.time * 2.4 + s.x) * c * 0.05;
+    const glow = ctx.createRadialGradient(cx, cy + bob, 2, cx, cy + bob, c * 0.55);
+    glow.addColorStop(0, 'rgba(255,233,184,0.5)'); glow.addColorStop(1, 'rgba(255,233,184,0)');
+    ctx.fillStyle = glow; ctx.fillRect(cx - c * 0.55, cy + bob - c * 0.55, c * 1.1, c * 1.1);
+    drawStar(cx, cy + bob, c * 0.3, Math.sin(game.time * 1.6 + s.y) * 0.25);
+    ctx.fillStyle = '#ffe9b8'; ctx.fill();
+    ctx.strokeStyle = '#d9a441'; ctx.lineWidth = 1.6; ctx.stroke();
+  }
+  for (const k of game.level.keys) {
+    if (k.taken || !game.explored.has(cellKey(k.x, k.y))) continue;
+    const [cx, cy] = centre(k.x, k.y);
+    const bob = Math.sin(game.time * 2.8 + k.y * 2) * c * 0.05;
+    ctx.save(); ctx.translate(cx, cy + bob); ctx.rotate(-0.6 + Math.sin(game.time * 2) * 0.12);
+    ctx.strokeStyle = '#e9c46a'; ctx.lineWidth = Math.max(2.4, c * 0.09); ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.arc(-c * 0.14, 0, c * 0.15, 0, Math.PI * 2); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(c * 0.3, 0); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(c * 0.2, 0); ctx.lineTo(c * 0.2, c * 0.14); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(c * 0.3, 0); ctx.lineTo(c * 0.3, c * 0.18); ctx.stroke();
+    ctx.restore();
+  }
+  for (const d of game.level.doors) {
+    if (!game.explored.has(cellKey(d.x, d.y))) continue;
+    const px = L.ox + d.x * c, py = L.oy + d.y * c;
+    const openFrac = d.open ? Math.min(1, d.opening) : 0;
+    ctx.save();
+    ctx.translate(px, py);
+    // tide gate: vertical planks that sink as it opens
+    const sink = openFrac * c * 0.92;
+    ctx.beginPath(); ctx.rect(0, 0, c, c); ctx.clip();
+    for (let i = 0; i < 4; i++) {
+      ctx.fillStyle = i % 2 ? '#8a5a34' : '#7a4e2c';
+      ctx.fillRect(i * c / 4 + 1, sink, c / 4 - 2, c);
+      ctx.fillStyle = 'rgba(255,220,170,0.18)';
+      ctx.fillRect(i * c / 4 + 1, sink, 2.5, c);
+    }
+    ctx.fillStyle = '#5d3d20';
+    ctx.fillRect(0, c * 0.16 + sink, c, c * 0.11);
+    ctx.fillRect(0, c * 0.72 + sink, c, c * 0.11);
+    if (!d.open) {
+      ctx.fillStyle = '#2e2a26';
+      ctx.beginPath(); ctx.arc(c / 2, c / 2, c * 0.17, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = '#e9c46a'; ctx.lineWidth = 2.4; ctx.stroke();
+      ctx.fillStyle = '#e9c46a';
+      ctx.beginPath(); ctx.arc(c / 2, c * 0.46, c * 0.055, 0, Math.PI * 2); ctx.fill();
+      ctx.fillRect(c / 2 - 1.6, c * 0.48, 3.2, c * 0.11);
+    }
+    ctx.restore();
+  }
+  // exit: the lighthouse doorway, beacon sweeping through fog
+  const e = game.level.exit;
+  const [ex, ey] = centre(e.x, e.y);
+  const pulse = 0.75 + 0.25 * Math.sin(game.time * 2.2);
+  const halo = ctx.createRadialGradient(ex, ey, 2, ex, ey, c * 1.5 * pulse);
+  halo.addColorStop(0, 'rgba(126,226,200,0.65)'); halo.addColorStop(0.4, 'rgba(126,226,200,0.22)'); halo.addColorStop(1, 'rgba(126,226,200,0)');
+  ctx.fillStyle = halo; ctx.fillRect(ex - c * 1.6, ey - c * 1.6, c * 3.2, c * 3.2);
+  // tower body
+  const tw = c * 0.52, th = c * 0.92;
+  ctx.fillStyle = '#e8e2d4';
+  ctx.beginPath();
+  ctx.moveTo(ex - tw / 2, ey + th / 2); ctx.lineTo(ex - tw * 0.34, ey - th / 2);
+  ctx.lineTo(ex + tw * 0.34, ey - th / 2); ctx.lineTo(ex + tw / 2, ey + th / 2);
+  ctx.closePath(); ctx.fill();
+  ctx.fillStyle = '#c75146';
+  ctx.fillRect(ex - tw * 0.44, ey - th * 0.08, tw * 0.88, th * 0.2);
+  ctx.fillRect(ex - tw * 0.39, ey - th * 0.42, tw * 0.78, th * 0.16);
+  // lamp room
+  ctx.fillStyle = '#26313a'; ctx.fillRect(ex - tw * 0.3, ey - th * 0.72, tw * 0.6, th * 0.24);
+  ctx.fillStyle = '#bff5e2';
+  ctx.beginPath(); ctx.arc(ex, ey - th * 0.6, tw * 0.17 * pulse, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#c75146';
+  ctx.beginPath(); ctx.moveTo(ex - tw * 0.38, ey - th * 0.72); ctx.lineTo(ex, ey - th * 0.94); ctx.lineTo(ex + tw * 0.38, ey - th * 0.72); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = '#fff8e6';
+  ctx.font = '700 ' + Math.max(11, c * 0.34) + 'px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText('灯塔', ex, ey + th / 2 + Math.max(12, c * 0.36));
+}
+function drawPlayer(L) {
+  const c = L.cell;
+  const cx = L.ox + (game.player.px + 0.5) * c;
+  const cy = L.oy + (game.player.py + 0.5) * c;
+  const bob = game.player.moving ? Math.abs(Math.sin(game.time * 13)) * c * 0.06 : Math.sin(game.time * 2.2) * c * 0.02;
+  const flip = game.player.face === 'left' ? -1 : 1;
+  // lantern glow carried with the keeper
+  const glow = ctx.createRadialGradient(cx, cy - c * 0.1, 2, cx, cy - c * 0.1, c * 1.35);
+  glow.addColorStop(0, 'rgba(255,209,102,0.42)'); glow.addColorStop(1, 'rgba(255,209,102,0)');
+  ctx.fillStyle = glow; ctx.fillRect(cx - c * 1.4, cy - c * 1.5, c * 2.8, c * 2.8);
+  // soft shadow
+  ctx.fillStyle = 'rgba(4,12,20,0.45)';
+  ctx.beginPath(); ctx.ellipse(cx, cy + c * 0.36, c * 0.26, c * 0.09, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.save(); ctx.translate(cx, cy - bob); ctx.scale(flip, 1);
+  // oilskin coat
+  ctx.fillStyle = '#d98e4a';
+  ctx.beginPath();
+  ctx.moveTo(-c * 0.2, c * 0.36); ctx.quadraticCurveTo(-c * 0.26, -c * 0.08, -c * 0.13, -c * 0.2);
+  ctx.lineTo(c * 0.13, -c * 0.2); ctx.quadraticCurveTo(c * 0.26, -c * 0.08, c * 0.2, c * 0.36);
+  ctx.closePath(); ctx.fill();
+  ctx.fillStyle = '#b96f31'; ctx.fillRect(-c * 0.2, c * 0.24, c * 0.4, c * 0.07);
+  // scarf + head + sou'wester hat
+  ctx.fillStyle = '#7ee2c8'; ctx.fillRect(-c * 0.13, -c * 0.24, c * 0.26, c * 0.09);
+  ctx.fillStyle = '#f2c79b';
+  ctx.beginPath(); ctx.arc(0, -c * 0.34, c * 0.16, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#31424f';
+  ctx.beginPath(); ctx.arc(c * 0.05, -c * 0.36, c * 0.028, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#e9b44c';
+  ctx.beginPath(); ctx.ellipse(0, -c * 0.45, c * 0.27, c * 0.08, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.arc(0, -c * 0.46, c * 0.16, Math.PI, 0); ctx.fill();
+  // arm holding the lantern out front
+  ctx.strokeStyle = '#d98e4a'; ctx.lineWidth = Math.max(3, c * 0.11); ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.moveTo(c * 0.1, -c * 0.08); ctx.lineTo(c * 0.34, c * 0.08); ctx.stroke();
+  const sway = Math.sin(game.time * 3.1) * 0.14;
+  ctx.save(); ctx.translate(c * 0.36, c * 0.1); ctx.rotate(sway);
+  ctx.strokeStyle = '#5d4a2f'; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(0, c * 0.08); ctx.stroke();
+  ctx.fillStyle = '#3a332a'; ctx.fillRect(-c * 0.11, c * 0.08, c * 0.22, c * 0.05);
+  const flame = 0.85 + 0.15 * Math.sin(game.time * 11);
+  ctx.fillStyle = 'rgba(255,190,80,' + (0.75 * flame) + ')';
+  ctx.fillRect(-c * 0.085, c * 0.13, c * 0.17, c * 0.2);
+  ctx.fillStyle = '#fff3cf';
+  ctx.beginPath(); ctx.ellipse(0, c * 0.23, c * 0.045, c * 0.075 * flame, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = '#3a332a'; ctx.lineWidth = 2;
+  ctx.strokeRect(-c * 0.11, c * 0.08, c * 0.22, c * 0.3);
+  ctx.restore();
+  ctx.restore();
+}
+function drawFog(L) {
+  if (game.mode === 'cover') return;
+  const c = L.cell;
+  const cx = L.ox + (game.player.px + 0.5) * c;
+  const cy = L.oy + (game.player.py + 0.5) * c;
+  const sight = game.level.spec.sight * c;
+  // darkness with a lamplight hole, drawn as an even-odd path
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(0, 0, board.width, board.height);
+  ctx.arc(cx, cy, sight, 0, Math.PI * 2, true);
+  ctx.fillStyle = 'rgba(7,18,30,0.48)';
+  ctx.fill('evenodd');
+  ctx.restore();
+  // soft rim + drifting fog banks
+  const rim = ctx.createRadialGradient(cx, cy, sight * 0.55, cx, cy, sight * 1.25);
+  rim.addColorStop(0, 'rgba(190,220,232,0)');
+  rim.addColorStop(0.72, 'rgba(190,220,232,0.20)');
+  rim.addColorStop(1, 'rgba(190,220,232,0)');
+  ctx.fillStyle = rim; ctx.fillRect(0, 0, board.width, board.height);
+  for (let i = 0; i < 9; i++) {
+    const fx = ((hash2(i, 21, 3) * 1.3 + game.time * 0.008 * (1 + i % 3)) % 1.3 - 0.15) * board.width;
+    const fy = hash2(i, 23, 6) * board.height;
+    const fr = 90 + hash2(i, 29, 1) * 150;
+    const bank = ctx.createRadialGradient(fx, fy, 4, fx, fy, fr);
+    bank.addColorStop(0, 'rgba(200,226,238,0.13)'); bank.addColorStop(1, 'rgba(200,226,238,0)');
+    ctx.fillStyle = bank; ctx.fillRect(fx - fr, fy - fr, fr * 2, fr * 2);
+  }
+  // lighthouse beacon sweeping over the fog
+  const e = game.level.exit;
+  const ex = L.ox + (e.x + 0.5) * c, ey = L.oy + (e.y + 0.5) * c - c * 0.6;
+  const ang = Math.atan2(cy - ey, cx - ex) + Math.sin(game.time * 0.55) * 0.5;
+  ctx.save();
+  ctx.translate(ex, ey); ctx.rotate(ang);
+  const beam = ctx.createLinearGradient(0, 0, board.width * 0.75, 0);
+  beam.addColorStop(0, 'rgba(191,245,226,0.30)'); beam.addColorStop(1, 'rgba(191,245,226,0)');
+  ctx.fillStyle = beam;
+  ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(board.width * 0.75, -46); ctx.lineTo(board.width * 0.75, 46); ctx.closePath(); ctx.fill();
+  ctx.restore();
+}
+function drawHint(L) {
+  if (!game.hintPath.length || game.time > game.hintUntil) return;
+  const c = L.cell;
+  const fade = Math.min(1, (game.hintUntil - game.time) / 0.8);
+  game.hintPath.forEach((p, i) => {
+    const cx = L.ox + (p.x + 0.5) * c, cy = L.oy + (p.y + 0.5) * c;
+    const pulse = 0.6 + 0.4 * Math.sin(game.time * 6 - i * 0.9);
+    ctx.fillStyle = 'rgba(255,209,102,' + (0.85 * fade * pulse) + ')';
+    ctx.beginPath(); ctx.arc(cx, cy, c * 0.13, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = 'rgba(255,243,207,' + fade + ')';
+    ctx.beginPath(); ctx.arc(cx, cy, c * 0.055, 0, Math.PI * 2); ctx.fill();
+  });
+}
+function drawParticles(L, dt) {
+  const c = L.cell;
+  game.particles = game.particles.filter(p => (p.age += dt) < p.life);
+  for (const p of game.particles) {
+    p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 2.4 * dt;
+    const a = 1 - p.age / p.life;
+    ctx.globalAlpha = a;
+    ctx.fillStyle = p.color;
+    ctx.beginPath();
+    ctx.arc(L.ox + p.x * c, L.oy + p.y * c, p.size, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+}
+function render(dt) {
+  const L = layout();
+  drawBackdrop(L);
+  const { spec, maze } = game.level;
+  for (let y = 0; y < spec.rows; y++) for (let x = 0; x < spec.cols; x++) {
+    if (!game.explored.has(cellKey(x, y))) {
+      // uncharted lanes: a faint silhouette through the fog, so the
+      // harbour's shape is sensed but its details stay hidden
+      const tone = hash2(x, y, spec.seed);
+      ctx.fillStyle = tone > 0.5 ? '#183146' : '#152c40';
+      ctx.fillRect(L.ox + x * L.cell, L.oy + y * L.cell, L.cell, L.cell);
+      ctx.strokeStyle = 'rgba(10,24,38,0.55)'; ctx.lineWidth = 1;
+      ctx.strokeRect(L.ox + x * L.cell + 0.5, L.oy + y * L.cell + 0.5, L.cell - 1, L.cell - 1);
+      continue;
+    }
+    const near = Math.hypot(x - game.player.px, y - game.player.py) <= spec.sight;
+    drawCellFloor(x, y, L, near || game.mode === 'cover');
+  }
+  void maze;
+  drawItems(L);
+  drawWalls(L);
+  drawHint(L);
+  drawPlayer(L);
+  drawParticles(L, dt);
+  drawFog(L);
+  drawMinimap();
+}
+function drawMinimap() {
+  const { spec } = game.level;
+  const cw = mini.width / spec.cols, ch = mini.height / spec.rows;
+  const cell = Math.min(cw, ch);
+  const ox = (mini.width - cell * spec.cols) / 2, oy = (mini.height - cell * spec.rows) / 2;
+  mctx.fillStyle = '#0b1c29'; mctx.fillRect(0, 0, mini.width, mini.height);
+  for (let y = 0; y < spec.rows; y++) for (let x = 0; x < spec.cols; x++) {
+    if (!game.explored.has(cellKey(x, y))) continue;
+    mctx.fillStyle = '#33566e';
+    mctx.fillRect(ox + x * cell + 0.5, oy + y * cell + 0.5, cell - 1, cell - 1);
+    const walls = game.level.maze.at(x, y).walls;
+    mctx.strokeStyle = '#12283c'; mctx.lineWidth = Math.max(1, cell * 0.22);
+    mctx.beginPath();
+    if (walls.up) { mctx.moveTo(ox + x * cell, oy + y * cell); mctx.lineTo(ox + (x + 1) * cell, oy + y * cell); }
+    if (walls.left) { mctx.moveTo(ox + x * cell, oy + y * cell); mctx.lineTo(ox + x * cell, oy + (y + 1) * cell); }
+    if (walls.right && x === spec.cols - 1) { mctx.moveTo(ox + (x + 1) * cell, oy + y * cell); mctx.lineTo(ox + (x + 1) * cell, oy + (y + 1) * cell); }
+    if (walls.down && y === spec.rows - 1) { mctx.moveTo(ox + x * cell, oy + (y + 1) * cell); mctx.lineTo(ox + (x + 1) * cell, oy + (y + 1) * cell); }
+    mctx.stroke();
+  }
+  const dot = (x, y, color, r) => {
+    mctx.fillStyle = color;
+    mctx.beginPath(); mctx.arc(ox + (x + 0.5) * cell, oy + (y + 0.5) * cell, r, 0, Math.PI * 2); mctx.fill();
+  };
+  for (const s of game.level.stars) if (!s.taken && game.explored.has(cellKey(s.x, s.y))) dot(s.x, s.y, '#ffe9b8', Math.max(2, cell * 0.2));
+  for (const k of game.level.keys) if (!k.taken) dot(k.x, k.y, '#e9c46a', Math.max(2.4, cell * 0.24));
+  for (const d of game.level.doors) if (!d.open) dot(d.x, d.y, '#f4a261', Math.max(2.6, cell * 0.27));
+  // exit always charted: the lighthouse is known to every keeper
+  dot(game.level.exit.x, game.level.exit.y, '#7ee2c8', Math.max(3, cell * 0.32));
+  mctx.strokeStyle = 'rgba(126,226,200,0.6)'; mctx.lineWidth = 1.4;
+  mctx.beginPath();
+  mctx.arc(ox + (game.level.exit.x + 0.5) * cell, oy + (game.level.exit.y + 0.5) * cell,
+    Math.max(4.5, cell * 0.45) + Math.sin(game.time * 3) * 1.2, 0, Math.PI * 2);
+  mctx.stroke();
+  dot(game.player.x, game.player.y, '#ffd166', Math.max(3, cell * 0.3));
+  mctx.strokeStyle = '#7a5410'; mctx.lineWidth = 1.2;
+  mctx.beginPath(); mctx.arc(ox + (game.player.x + 0.5) * cell, oy + (game.player.y + 0.5) * cell, Math.max(3, cell * 0.3), 0, Math.PI * 2); mctx.stroke();
+}
+
+// ---------- HUD / buttons ----------
+function updateHud() {
+  const spec = game.level.spec;
+  document.getElementById('h-level').textContent = (game.levelIndex + 1) + ' · ' + spec.name;
+  document.getElementById('h-time').textContent = formatTime(game.elapsed);
+  document.getElementById('h-steps').textContent = game.steps;
+  document.getElementById('h-stars').textContent = game.starsGot + ' / ' + game.level.stars.length;
+  document.getElementById('h-keys').textContent = game.keysHeld;
+  const total = spec.cols * spec.rows;
+  document.getElementById('h-explore').textContent = Math.round(game.explored.size / total * 100) + '%';
+  document.getElementById('btn-hint').textContent = '提示 H (' + game.hintsLeft + ')';
+}
+function refreshLevelButtons() {
+  const wrap = document.getElementById('levels');
+  wrap.innerHTML = '';
+  LEVELS.forEach((spec, i) => {
+    const b = document.createElement('button');
+    b.textContent = (i + 1) + ' ' + spec.name;
+    if (i === game.levelIndex) b.className = 'on';
+    b.title = spec.en + (game.best[i] ? ' · 最佳 ' + formatTime(game.best[i]) : '');
+    b.addEventListener('click', () => { ensureAudio(); startLevel(i); });
+    wrap.appendChild(b);
+  });
+}
+document.getElementById('btn-hint').addEventListener('click', () => { ensureAudio(); useHint(); });
+document.getElementById('btn-restart').addEventListener('click', () => { ensureAudio(); startLevel(game.levelIndex); });
+document.getElementById('btn-pause').addEventListener('click', togglePause);
+document.getElementById('btn-sound').addEventListener('click', toggleMute);
+function togglePause() {
+  if (game.mode === 'play') { game.mode = 'pause'; say('暂停——雾停在巷口，油灯还亮着。按 P 继续。'); }
+  else if (game.mode === 'pause') { game.mode = 'play'; say('继续走，灯塔不远了。'); }
+}
+function toggleMute() {
+  game.muted = !game.muted;
+  if (padNodes) padNodes.gain.gain.value = game.muted ? 0 : 0.035;
+  document.getElementById('btn-sound').textContent = game.muted ? '静音 M' : '音效 M';
+}
+// ---------- input ----------
+const held = new Set();
+const KEYMAP = {
+  ArrowUp: 'up', KeyW: 'up', ArrowDown: 'down', KeyS: 'down',
+  ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right',
+};
+window.addEventListener('keydown', (ev) => {
+  ensureAudio();
+  if (KEYMAP[ev.code]) {
+    ev.preventDefault();
+    held.add(KEYMAP[ev.code]);
+    game.walkQueue = [];
+    tryStep(KEYMAP[ev.code]);
+  } else if (ev.code === 'KeyH') useHint();
+  else if (ev.code === 'KeyR') startLevel(game.levelIndex);
+  else if (ev.code === 'KeyP') togglePause();
+  else if (ev.code === 'KeyM') toggleMute();
+  else if (ev.code === 'Escape') { game.level = buildLevel(game.levelIndex); showCover(); }
+  else if (ev.code === 'Enter' && game.mode === 'cover') startLevel(game.levelIndex);
+});
+window.addEventListener('keyup', (ev) => { if (KEYMAP[ev.code]) held.delete(KEYMAP[ev.code]); });
+document.querySelectorAll('#dpad button').forEach((b) => {
+  b.addEventListener('pointerdown', (ev) => { ev.preventDefault(); ensureAudio(); game.walkQueue = []; tryStep(b.dataset.dir); });
+});
+function boardCellFromEvent(ev) {
+  const rect = board.getBoundingClientRect();
+  const sx = board.width / rect.width, sy = board.height / rect.height;
+  const L = layout();
+  const x = Math.floor(((ev.clientX - rect.left) * sx - L.ox) / L.cell);
+  const y = Math.floor(((ev.clientY - rect.top) * sy - L.oy) / L.cell);
+  return { x, y };
+}
+board.addEventListener('pointerdown', (ev) => {
+  ensureAudio();
+  if (game.mode !== 'play') return;
+  const { x, y } = boardCellFromEvent(ev);
+  const dx = x - game.player.x, dy = y - game.player.y;
+  if (Math.abs(dx) + Math.abs(dy) === 1) {
+    game.walkQueue = [];
+    tryStep(dx === 1 ? 'right' : dx === -1 ? 'left' : dy === 1 ? 'down' : 'up');
+  } else if (game.explored.has(cellKey(x, y))) {
+    queueWalkTo(x, y);
+  }
+});
+let touchStart = null;
+board.addEventListener('touchstart', (ev) => {
+  const t = ev.changedTouches[0];
+  touchStart = { x: t.clientX, y: t.clientY };
+}, { passive: true });
+board.addEventListener('touchend', (ev) => {
+  if (!touchStart) return;
+  const t = ev.changedTouches[0];
+  const dx = t.clientX - touchStart.x, dy = t.clientY - touchStart.y;
+  touchStart = null;
+  if (Math.max(Math.abs(dx), Math.abs(dy)) < 24) return;
+  ensureAudio(); game.walkQueue = [];
+  tryStep(Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : (dy > 0 ? 'down' : 'up'));
+}, { passive: true });
+
+// ---------- main loop ----------
+let lastFrame = performance.now();
+function frame(now) {
+  const dt = Math.min(0.05, (now - lastFrame) / 1000) * game.speed;
+  lastFrame = now;
+  game.time += dt;
+  if (game.mode === 'play') {
+    if (game.started) game.elapsed += dt;
+    // glide the keeper toward the logical cell
+    const p = game.player;
+    const dx = p.x - p.px, dy = p.y - p.py;
+    const dist = Math.hypot(dx, dy);
+    if (dist > 0.001) {
+      const step = Math.min(dist, dt * 6.5);
+      p.px += dx / dist * step; p.py += dy / dist * step;
+      if (Math.hypot(p.x - p.px, p.y - p.py) < 0.02) { p.px = p.x; p.py = p.y; p.moving = false; }
+    } else p.moving = false;
+    for (const d of game.level.doors) if (d.open && d.opening < 1) d.opening = Math.min(1, d.opening + dt * 1.6);
+    if (!p.moving) {
+      if (game.walkQueue.length) {
+        const dir = game.walkQueue.shift();
+        if (!tryStep(dir)) game.walkQueue = [];
+      } else if (held.size) {
+        tryStep([...held][held.size - 1]);
+      }
+    }
+    if (game.started && Math.floor(game.elapsed * 10) !== frame._tick) {
+      frame._tick = Math.floor(game.elapsed * 10);
+      updateHud();
+    }
+  }
+  render(dt);
+  requestAnimationFrame(frame);
+}
+
+// ---------- boot ----------
+game.level = buildLevel(0);
+game.player = { x: game.level.start.x, y: game.level.start.y, px: game.level.start.x, py: game.level.start.y, face: 'right', moving: false };
+revealAll();
+showCover();
+updateHud();
+requestAnimationFrame(frame);
+
+// hooks for automated play-testing and screenshots (no effect in play)
+window.__fogharbor = {
+  start: (i) => startLevel(i),
+  cover: () => { game.level = buildLevel(game.levelIndex); game.player = { x: game.level.start.x, y: game.level.start.y, px: game.level.start.x, py: game.level.start.y, face: 'right', moving: false }; revealAll(); showCover(); },
+  state: () => ({
+    mode: game.mode, level: game.levelIndex, steps: game.steps,
+    elapsed: Math.round(game.elapsed * 10) / 10, keysHeld: game.keysHeld,
+    starsGot: game.starsGot, hintsLeft: game.hintsLeft,
+    player: { x: game.player.x, y: game.player.y },
+    exit: { ...game.level.exit },
+    doors: game.level.doors.map(d => ({ x: d.x, y: d.y, open: d.open })),
+    keys: game.level.keys.map(k => ({ x: k.x, y: k.y, taken: k.taken })),
+    stars: game.level.stars.map(s => ({ x: s.x, y: s.y, taken: s.taken })),
+    explored: game.explored.size,
+  }),
+  step: (dir) => tryStep(dir),
+  hint: () => useHint(),
+  setSpeed: (n) => { game.speed = n; },
+  setElapsed: (sec) => { game.elapsed = sec; game.started = true; updateHud(); },
+  pathTo: (tx, ty) => {
+    const search = bfs(game.level.maze, game.player.x, game.player.y, blockedSet());
+    return pathDirs(search, game.player.x, game.player.y, tx, ty);
+  },
+  pathToExit: () => {
+    const blocked = blockedSet();
+    for (const d of game.level.doors) if (game.keysHeld > 0) blocked.delete(cellKey(d.x, d.y));
+    const search = bfs(game.level.maze, game.player.x, game.player.y, blocked);
+    return pathDirs(search, game.player.x, game.player.y, game.level.exit.x, game.level.exit.y);
+  },
+  autoWalk: async (dirs) => {
+    for (const dir of dirs || []) {
+      let guard = 0;
+      while (game.player.moving && guard++ < 200) await new Promise(r => setTimeout(r, 16));
+      if (!tryStep(dir)) break;
+    }
+    let guard = 0;
+    while (game.player.moving && guard++ < 200) await new Promise(r => setTimeout(r, 16));
+  },
+};
+</script>
+</body>
+</html>
